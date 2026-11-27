@@ -15,7 +15,7 @@ import java.util.*;
 @Service
 public class PedidoService {
 
-    private Map<Long, PedidoResponse> pedidos = new HashMap<>();
+    private final Map<Long, PedidoResponse> pedidos = new HashMap<>();
     private Long contadorID = 0L;
 
     private final Clock clock;
