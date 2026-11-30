@@ -1,65 +1,124 @@
 package br.com.portfolio.gestaopedidos.pedido.service;
 
+import br.com.portfolio.gestaopedidos.pedido.domain.ItemPedido;
 import br.com.portfolio.gestaopedidos.pedido.domain.Pedido;
 import br.com.portfolio.gestaopedidos.pedido.dto.request.CriarPedidoRequest;
-import br.com.portfolio.gestaopedidos.pedido.dto.request.ItemPedidoRequest;
 import br.com.portfolio.gestaopedidos.pedido.dto.response.ItemPedidoResponse;
 import br.com.portfolio.gestaopedidos.pedido.dto.response.PedidoResponse;
+import br.com.portfolio.gestaopedidos.pedido.repository.PedidoRepository;
+import br.com.portfolio.gestaopedidos.produto.domain.Produto;
+import br.com.portfolio.gestaopedidos.produto.repository.ProdutoRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.*;
+import java.util.stream.Collectors;
 
 @Service
 public class PedidoService {
 
-    private final Map<Long, PedidoResponse> pedidos = new HashMap<>();
-    private Long contadorID = 0L;
-
     private final Clock clock;
+    private final ProdutoRepository produtoRepository;
+    private final PedidoRepository pedidoRepository;
 
-    public PedidoService(Clock clock) {
+    public PedidoService(Clock clock, ProdutoRepository produtoRepository, PedidoRepository pedidoRepository) {
         this.clock = clock;
-    }
-
-    public Pedido criarPedido(){
-        var pedido = new Pedido();
-        pedido.setCodigo("1");
-        pedido.setCriadoEm(LocalDateTime.now(clock));
-        pedido.setNomeCliente("Kaio");
-        pedido.setValorTotal(BigDecimal.valueOf(50L));
-        return pedido;
+        this.produtoRepository = produtoRepository;
+        this.pedidoRepository = pedidoRepository;
     }
 
     public PedidoResponse criarPedidoDTO(CriarPedidoRequest pedidoRequest){
-        List<ItemPedidoResponse> itens = new ArrayList<>();
-        for (ItemPedidoRequest item : pedidoRequest.itens()){
-            var itemResp = new ItemPedidoResponse(item.produtoId(), item.quantidade());
-            itens.add(itemResp);
-        }
-        var pedidoResp = new PedidoResponse(gerarID(), pedidoRequest.clienteId(), "RECEBIDO", itens);
-        pedidos.put(pedidoResp.id(), pedidoResp);
+        Map<Long, Integer> produtos = new HashMap<>();
+        pedidoRequest.itens().forEach(i -> produtos.put(i.idProduto(), i.quantidade()));
+        var pedidoSalvo = criarPedido(produtos, pedidoRequest.nomeCliente());
+
+        List<ItemPedidoResponse> itensResponse = getItensResponses(pedidoSalvo);
+
+        var pedidoResp = new PedidoResponse(pedidoSalvo.getId(), pedidoSalvo.getNomeCliente(),
+                pedidoSalvo.getStatus(), pedidoSalvo.getValorTotal(), pedidoSalvo.getDataCriacao(),itensResponse);
         return pedidoResp;
     }
 
+    public List<ItemPedidoResponse> getItensResponses(Pedido pedidoSalvo) {
+        List<ItemPedidoResponse> itensResponse = new ArrayList<>();
+        pedidoSalvo.getItens().forEach(i -> itensResponse.add(
+                new ItemPedidoResponse(i.getProduto().getId(), i.getQuantidade(), i.getPrecoUnitario())
+        ));
+        return itensResponse;
+    }
+
+    @Transactional
+    public Pedido criarPedido(Map<Long, Integer> produtos, String nomeCliente){
+        var idsProdutoStr = produtos.keySet().stream().map(id -> id.toString())
+                .collect(Collectors.joining(", "));
+        var produtosExistentes = produtoRepository.buscarPorIdentificadores(idsProdutoStr);
+        var pedido = new Pedido();
+        for (Produto produto : produtosExistentes){
+            var item = new ItemPedido();
+            item.setProduto(produto);
+            item.setPrecoUnitario(produto.getPreco());
+            item.setQuantidade(produtos.get(produto.getId()));
+            pedido.adicionarItem(item);
+        }
+
+        pedido.setDataCriacao(LocalDateTime.now(clock));
+        pedido.setNomeCliente(nomeCliente);
+        pedido.setValorTotal(calcularValorTotal(pedido));
+        pedido.setStatus("RECEBIDO");
+        return pedidoRepository.save(pedido);
+    }
+
+    private BigDecimal calcularValorTotal(Pedido pedido){
+        List<BigDecimal> valorTotalItens = new ArrayList<>();
+        for(ItemPedido item : pedido.getItens()){
+            var valorTotalItem =  item.getPrecoUnitario()
+                    .multiply(BigDecimal.valueOf(item.getQuantidade().longValue()));
+            valorTotalItens.add(valorTotalItem);
+        }
+        return valorTotalItens.stream().reduce((a,b) -> a.add(b)).orElse(BigDecimal.ZERO);
+    }
+
+    @Transactional
+    public void atualizarStatus(Long idPedido, String status){
+        var optPedido = pedidoRepository.findById(idPedido);
+        if(optPedido.isPresent()){
+            var pedido = optPedido.get();
+            pedido.setStatus(status);
+        }
+    }
+
     public List<PedidoResponse> listar(){
-        return new ArrayList<>(pedidos.values());
+        var pedidos = pedidoRepository.findAll();
+        List<PedidoResponse> pedidosResp = new ArrayList<>();
+        pedidos.forEach(p -> pedidosResp.add(
+                new PedidoResponse(p.getId(),p.getNomeCliente(), p.getStatus(), p.getValorTotal(),
+                        p.getDataCriacao(), getItensResponses(p))));
+        return pedidosResp;
     }
 
     public Optional<PedidoResponse> obterPedido(Long id){
-        return Optional.ofNullable(pedidos.get(id));
+        var optPedido = pedidoRepository.findById(id);
+        PedidoResponse pedidoResp = null;
+        if(optPedido.isPresent()) {
+            var pedido = optPedido.get();
+            pedidoResp = new PedidoResponse(pedido.getId(), pedido.getNomeCliente(),
+                    pedido.getStatus(), pedido.getValorTotal(), pedido.getDataCriacao(), getItensResponses(pedido));
+        }
+        return Optional.ofNullable(pedidoResp);
     }
 
-    public List<PedidoResponse> listarPorStatus(String status){
-        return pedidos.values().stream()
+    public List<PedidoResponse> buscarPorStatus(String status){
+        return listar().stream()
                 .filter(p -> p.status().equals(status))
                 .toList();
     }
 
-    private Long gerarID(){
-        contadorID++;
-        return contadorID;
+    public Page<Pedido> buscarPorStatusPaginado(String status, Pageable pageable) {
+        return pedidoRepository.findByStatus(status, pageable);
     }
 }

@@ -1,4 +1,6 @@
 package br.com.portfolio.gestaopedidos.pedido.dto.response;
 
-public record ItemPedidoResponse(Long produtoId, Integer quantidade) {
+import java.math.BigDecimal;
+
+public record ItemPedidoResponse(Long idProduto, Integer quantidade, BigDecimal precoUnitario) {
 }

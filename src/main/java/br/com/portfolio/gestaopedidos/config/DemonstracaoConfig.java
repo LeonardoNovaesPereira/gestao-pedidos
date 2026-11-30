@@ -15,14 +15,14 @@ public class DemonstracaoConfig {
         return Clock.systemDefaultZone();
     }
 
-    @Bean
+    //@Bean
     public CommandLineRunner executarDemonstracao(
             PedidoService pedidoService) {
-
-        return args -> {
-            var pedido = pedidoService.criarPedido();
-            System.out.println("Novo pedido\n" + "Cod: " + pedido.getCodigo()
-                    + "\nCliente: " + pedido.getNomeCliente() + "\nTotal: R$ " + pedido.getValorTotal() + ",00");
-        };
+          return null;
+//        return args -> {
+//            var pedido = pedidoService.criarPedido();
+//            System.out.println("Novo pedido\n" + "Cod: " + pedido.getId()
+//                    + "\nCliente: " + pedido.getNomeCliente() + "\nTotal: R$ " + pedido.getValorTotal() + ",00");
+//        };
     }
 }
