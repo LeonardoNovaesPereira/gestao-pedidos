@@ -1,6 +1,7 @@
 package br.com.portfolio.gestaopedidos.pedido.controller;
 
 import br.com.portfolio.gestaopedidos.pedido.domain.Pedido;
+import br.com.portfolio.gestaopedidos.pedido.dto.request.AtualizarPedidoRequest;
 import br.com.portfolio.gestaopedidos.pedido.dto.request.CriarPedidoRequest;
 import br.com.portfolio.gestaopedidos.pedido.dto.response.PedidoResponse;
 import br.com.portfolio.gestaopedidos.pedido.service.PedidoService;
@@ -52,7 +53,7 @@ public class PedidoRestController {
     }
 
     @GetMapping("/paginacao")
-    public Page<PedidoResponse> buscarPorStatusPaginado(@RequestParam(required = false) String status,
+    public Page<PedidoResponse> buscarPorStatusPaginado(@RequestParam String status,
                                                 @RequestParam Integer numeroPagina,
                                                 @RequestParam Integer tamanhoPagina){
         Pageable pageable = PageRequest.of(numeroPagina, tamanhoPagina);
@@ -63,5 +64,15 @@ public class PedidoRestController {
                     p.getDataCriacao(), pedidoService.getItensResponses(p)));
         }
         return new PageImpl<>(pedidosResp);
+    }
+
+    @PatchMapping("/{id}")
+    public ResponseEntity<PedidoResponse> atualizarStatus(@PathVariable Long id, @RequestBody AtualizarPedidoRequest pedidoRequest){
+        var pedidoAtualizado = pedidoService.atualizarStatus(id, pedidoRequest.status());
+        if(pedidoAtualizado != null){
+            return ResponseEntity.ok(pedidoAtualizado);
+        }
+
+        return null;
     }
 }

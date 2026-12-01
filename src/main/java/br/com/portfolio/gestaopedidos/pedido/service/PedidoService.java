@@ -54,9 +54,7 @@ public class PedidoService {
 
     @Transactional
     public Pedido criarPedido(Map<Long, Integer> produtos, String nomeCliente){
-        var idsProdutoStr = produtos.keySet().stream().map(id -> id.toString())
-                .collect(Collectors.joining(", "));
-        var produtosExistentes = produtoRepository.buscarPorIdentificadores(idsProdutoStr);
+        var produtosExistentes = produtoRepository.buscarPorIdentificadores(produtos.keySet());
         var pedido = new Pedido();
         for (Produto produto : produtosExistentes){
             var item = new ItemPedido();
@@ -84,12 +82,15 @@ public class PedidoService {
     }
 
     @Transactional
-    public void atualizarStatus(Long idPedido, String status){
+    public PedidoResponse atualizarStatus(Long idPedido, String status){
         var optPedido = pedidoRepository.findById(idPedido);
         if(optPedido.isPresent()){
             var pedido = optPedido.get();
             pedido.setStatus(status);
+            return new PedidoResponse(pedido.getId(), pedido.getNomeCliente(),
+                    pedido.getStatus(), pedido.getValorTotal(), pedido.getDataCriacao(), getItensResponses(pedido));
         }
+        return null;
     }
 
     public List<PedidoResponse> listar(){
