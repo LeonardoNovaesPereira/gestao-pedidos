@@ -15,9 +15,6 @@ import java.util.List;
 @Repository
 public interface ProdutoRepository extends JpaRepository<Produto, Long> {
 
+    List<Produto> findByNomeContainingIgnoreCase(String nome);
     Page<Produto> findByPreco(BigDecimal preco, Pageable pageable);
-
-    @Query(value = "SELECT * FROM Produto " +
-            " WHERE id IN (:idsProduto)", nativeQuery = true)
-    List<Produto> buscarPorIdentificadores(@Param("idsProduto") Collection<Long> idsProduto);
 }

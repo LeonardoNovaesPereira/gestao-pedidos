@@ -60,12 +60,22 @@ public class ProdutoService {
     }
 
     public List<ProdutoResponse> buscarPorNome(String nome){
-        return listar().stream()
-                .filter(p -> p.nome().toLowerCase().contains(nome.toLowerCase()))
+        return produtoRepository.findByNomeContainingIgnoreCase(nome).stream()
+                .map(p -> new ProdutoResponse(
+                        p.getId(),
+                        p.getNome(),
+                        p.getPreco()
+                ))
                 .toList();
     }
 
-    public Page<Produto> buscarPorPrecoPaginado(Double preco, Pageable pageable) {
-        return produtoRepository.findByPreco(BigDecimal.valueOf(preco), pageable);
+    public Page<ProdutoResponse> buscarPorPrecoPaginado(BigDecimal preco, Pageable pageable) {
+        return produtoRepository.findByPreco(preco, pageable)
+                .map(p -> new ProdutoResponse(
+                        p.getId(),
+                        p.getNome(),
+                        p.getPreco()
+                ));
+
     }
 }

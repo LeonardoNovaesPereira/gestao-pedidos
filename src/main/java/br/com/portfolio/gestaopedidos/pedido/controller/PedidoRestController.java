@@ -1,19 +1,16 @@
 package br.com.portfolio.gestaopedidos.pedido.controller;
 
-import br.com.portfolio.gestaopedidos.pedido.domain.Pedido;
 import br.com.portfolio.gestaopedidos.pedido.dto.request.AtualizarPedidoRequest;
 import br.com.portfolio.gestaopedidos.pedido.dto.request.CriarPedidoRequest;
 import br.com.portfolio.gestaopedidos.pedido.dto.response.PedidoResponse;
 import br.com.portfolio.gestaopedidos.pedido.service.PedidoService;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.net.URI;
-import java.util.ArrayList;
 import java.util.List;
 
 @RestController
@@ -54,25 +51,20 @@ public class PedidoRestController {
 
     @GetMapping("/paginacao")
     public Page<PedidoResponse> buscarPorStatusPaginado(@RequestParam String status,
-                                                @RequestParam Integer numeroPagina,
-                                                @RequestParam Integer tamanhoPagina){
+                                                @RequestParam(defaultValue = "0") Integer numeroPagina,
+                                                @RequestParam(defaultValue = "10") Integer tamanhoPagina){
         Pageable pageable = PageRequest.of(numeroPagina, tamanhoPagina);
-        var pedidos = pedidoService.buscarPorStatusPaginado(status, pageable).getContent();
-        List<PedidoResponse> pedidosResp = new ArrayList<>();
-        for(Pedido p : pedidos){
-            pedidosResp.add(new PedidoResponse(p.getId(),p.getNomeCliente(), p.getStatus(), p.getValorTotal(),
-                    p.getDataCriacao(), pedidoService.getItensResponses(p)));
-        }
-        return new PageImpl<>(pedidosResp);
+        return pedidoService.buscarPorStatusPaginado(status, pageable);
     }
 
     @PatchMapping("/{id}")
-    public ResponseEntity<PedidoResponse> atualizarStatus(@PathVariable Long id, @RequestBody AtualizarPedidoRequest pedidoRequest){
+    public ResponseEntity<PedidoResponse> atualizarStatus(@PathVariable Long id,
+                                                          @RequestBody AtualizarPedidoRequest pedidoRequest){
         var pedidoAtualizado = pedidoService.atualizarStatus(id, pedidoRequest.status());
         if(pedidoAtualizado != null){
             return ResponseEntity.ok(pedidoAtualizado);
         }
 
-        return null;
+        return ResponseEntity.notFound().build();
     }
 }

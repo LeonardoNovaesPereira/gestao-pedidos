@@ -11,6 +11,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
@@ -52,17 +53,11 @@ public class ProdutoRestController {
     }
 
     @GetMapping("/paginacao")
-    public Page<ProdutoResponse> buscarPorPrecoPaginado(@RequestParam String preco,
+    public Page<ProdutoResponse> buscarPorPrecoPaginado(@RequestParam BigDecimal preco,
                                                 @RequestParam Integer numeroPagina,
                                                 @RequestParam Integer tamanhoPagina){
         Pageable pageable = PageRequest.of(numeroPagina, tamanhoPagina);
-        var precoDb = preco != null && ! preco.isBlank() ? Double.valueOf(preco) : null;
-        var produtos = produtoService.buscarPorPrecoPaginado(precoDb, pageable).getContent();
-        List<ProdutoResponse> produtosResp = new ArrayList<>();
-        for(Produto p : produtos){
-            produtosResp.add(new ProdutoResponse(p.getId(), p.getNome(), p.getPreco()));
-        }
-        return new PageImpl<>(produtosResp);
+        return produtoService.buscarPorPrecoPaginado(preco, pageable);
     }
 
     @PatchMapping("/{id}")
@@ -73,7 +68,7 @@ public class ProdutoRestController {
             return ResponseEntity.ok(produtoAtualizado);
         }
 
-        return null;
+        return ResponseEntity.notFound().build();
     }
 
 }

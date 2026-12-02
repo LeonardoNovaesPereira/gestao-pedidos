@@ -32,10 +32,6 @@ public class Pedido {
         return id;
     }
 
-    public void setId(Long id) {
-        this.id = id;
-    }
-
     public String getNomeCliente() {
         return nomeCliente;
     }
@@ -72,7 +68,7 @@ public class Pedido {
         return itens;
     }
 
-    public void adicionarItem(ItemPedido item){
+    public void adicionarItem(ItemPedido item) {
         itens.add(item);
         item.setPedido(this);
     }

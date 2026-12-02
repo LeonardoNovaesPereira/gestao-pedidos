@@ -32,9 +32,16 @@ public class PedidoService {
         this.pedidoRepository = pedidoRepository;
     }
 
+    @Transactional
     public PedidoResponse criarPedidoDTO(CriarPedidoRequest pedidoRequest){
         Map<Long, Integer> produtos = new HashMap<>();
-        pedidoRequest.itens().forEach(i -> produtos.put(i.idProduto(), i.quantidade()));
+        pedidoRequest.itens().forEach(i -> {
+                    if (produtos.putIfAbsent(i.idProduto(), i.quantidade()) != null) {
+                        throw new IllegalArgumentException(
+                                "Não é permitido adicionar o mesmo produto mais de uma vez ao pedido."
+                        );
+                    }
+                });
         var pedidoSalvo = criarPedido(produtos, pedidoRequest.nomeCliente());
 
         List<ItemPedidoResponse> itensResponse = getItensResponses(pedidoSalvo);
@@ -52,9 +59,15 @@ public class PedidoService {
         return itensResponse;
     }
 
-    @Transactional
     public Pedido criarPedido(Map<Long, Integer> produtos, String nomeCliente){
-        var produtosExistentes = produtoRepository.buscarPorIdentificadores(produtos.keySet());
+        var produtosExistentes = produtoRepository.findAllById(produtos.keySet());
+
+        if (produtosExistentes.size() != produtos.keySet().size()) {
+            throw new IllegalArgumentException(
+                    "Um ou mais produtos não foram encontrados."
+            );
+        }
+
         var pedido = new Pedido();
         for (Produto produto : produtosExistentes){
             var item = new ItemPedido();
@@ -93,6 +106,7 @@ public class PedidoService {
         return null;
     }
 
+    @Transactional(readOnly = true)
     public List<PedidoResponse> listar(){
         var pedidos = pedidoRepository.findAll();
         List<PedidoResponse> pedidosResp = new ArrayList<>();
@@ -102,8 +116,9 @@ public class PedidoService {
         return pedidosResp;
     }
 
+    @Transactional(readOnly = true)
     public Optional<PedidoResponse> obterPedido(Long id){
-        var optPedido = pedidoRepository.findById(id);
+        var optPedido = pedidoRepository.buscarComItensEProdutos(id);
         PedidoResponse pedidoResp = null;
         if(optPedido.isPresent()) {
             var pedido = optPedido.get();
@@ -113,13 +128,31 @@ public class PedidoService {
         return Optional.ofNullable(pedidoResp);
     }
 
+    @Transactional(readOnly = true)
     public List<PedidoResponse> buscarPorStatus(String status){
-        return listar().stream()
-                .filter(p -> p.status().equals(status))
+        return pedidoRepository.findByStatus(status)
+                .stream()
+                .map(p -> new PedidoResponse(
+                        p.getId(),
+                        p.getNomeCliente(),
+                        p.getStatus(),
+                        p.getValorTotal(),
+                        p.getDataCriacao(),
+                        getItensResponses(p)
+                ))
                 .toList();
     }
 
-    public Page<Pedido> buscarPorStatusPaginado(String status, Pageable pageable) {
-        return pedidoRepository.findByStatus(status, pageable);
+    @Transactional(readOnly = true)
+    public Page<PedidoResponse> buscarPorStatusPaginado(String status, Pageable pageable) {
+        return pedidoRepository.findByStatus(status, pageable)
+                .map(p -> new PedidoResponse(
+                        p.getId(),
+                        p.getNomeCliente(),
+                        p.getStatus(),
+                        p.getValorTotal(),
+                        p.getDataCriacao(),
+                        getItensResponses(p)
+                ));
     }
 }
