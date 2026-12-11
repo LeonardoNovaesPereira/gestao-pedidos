@@ -17,7 +17,6 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.*;
-import java.util.stream.Collectors;
 
 @Service
 public class PedidoService {
@@ -43,12 +42,13 @@ public class PedidoService {
                     }
                 });
         var pedidoSalvo = criarPedido(produtos, pedidoRequest.nomeCliente());
+        return getResponse(pedidoSalvo);
+    }
 
-        List<ItemPedidoResponse> itensResponse = getItensResponses(pedidoSalvo);
-
-        var pedidoResp = new PedidoResponse(pedidoSalvo.getId(), pedidoSalvo.getNomeCliente(),
-                pedidoSalvo.getStatus(), pedidoSalvo.getValorTotal(), pedidoSalvo.getDataCriacao(),itensResponse);
-        return pedidoResp;
+    private PedidoResponse getResponse(Pedido pedidoSalvo) {
+        return new PedidoResponse(pedidoSalvo.getId(), pedidoSalvo.getNomeCliente(),
+                pedidoSalvo.getStatus(), pedidoSalvo.getValorTotal(), pedidoSalvo.getDataCriacao(),
+                getItensResponses(pedidoSalvo));
     }
 
     public List<ItemPedidoResponse> getItensResponses(Pedido pedidoSalvo) {
@@ -63,17 +63,20 @@ public class PedidoService {
         var produtosExistentes = produtoRepository.findAllById(produtos.keySet());
 
         if (produtosExistentes.size() != produtos.keySet().size()) {
-            throw new IllegalArgumentException(
-                    "Um ou mais produtos não foram encontrados."
-            );
+            throw new IllegalArgumentException("Um ou mais produtos não foram encontrados.");
         }
 
         var pedido = new Pedido();
         for (Produto produto : produtosExistentes){
+            var qtdeProdutos = produtos.get(produto.getId());
+            if(qtdeProdutos <= 0){
+                throw new IllegalArgumentException("Um ou mais produtos não possuem quantidade válida");
+            }
+
             var item = new ItemPedido();
             item.setProduto(produto);
             item.setPrecoUnitario(produto.getPreco());
-            item.setQuantidade(produtos.get(produto.getId()));
+            item.setQuantidade(qtdeProdutos);
             pedido.adicionarItem(item);
         }
 
@@ -100,8 +103,7 @@ public class PedidoService {
         if(optPedido.isPresent()){
             var pedido = optPedido.get();
             pedido.setStatus(status);
-            return new PedidoResponse(pedido.getId(), pedido.getNomeCliente(),
-                    pedido.getStatus(), pedido.getValorTotal(), pedido.getDataCriacao(), getItensResponses(pedido));
+            return getResponse(pedido);
         }
         return null;
     }
@@ -110,9 +112,7 @@ public class PedidoService {
     public List<PedidoResponse> listar(){
         var pedidos = pedidoRepository.findAll();
         List<PedidoResponse> pedidosResp = new ArrayList<>();
-        pedidos.forEach(p -> pedidosResp.add(
-                new PedidoResponse(p.getId(),p.getNomeCliente(), p.getStatus(), p.getValorTotal(),
-                        p.getDataCriacao(), getItensResponses(p))));
+        pedidos.forEach(p -> pedidosResp.add(getResponse(p)));
         return pedidosResp;
     }
 
@@ -122,8 +122,7 @@ public class PedidoService {
         PedidoResponse pedidoResp = null;
         if(optPedido.isPresent()) {
             var pedido = optPedido.get();
-            pedidoResp = new PedidoResponse(pedido.getId(), pedido.getNomeCliente(),
-                    pedido.getStatus(), pedido.getValorTotal(), pedido.getDataCriacao(), getItensResponses(pedido));
+            pedidoResp = getResponse(pedido);
         }
         return Optional.ofNullable(pedidoResp);
     }
@@ -132,27 +131,13 @@ public class PedidoService {
     public List<PedidoResponse> buscarPorStatus(String status){
         return pedidoRepository.findByStatus(status)
                 .stream()
-                .map(p -> new PedidoResponse(
-                        p.getId(),
-                        p.getNomeCliente(),
-                        p.getStatus(),
-                        p.getValorTotal(),
-                        p.getDataCriacao(),
-                        getItensResponses(p)
-                ))
+                .map(p -> getResponse(p))
                 .toList();
     }
 
     @Transactional(readOnly = true)
     public Page<PedidoResponse> buscarPorStatusPaginado(String status, Pageable pageable) {
         return pedidoRepository.findByStatus(status, pageable)
-                .map(p -> new PedidoResponse(
-                        p.getId(),
-                        p.getNomeCliente(),
-                        p.getStatus(),
-                        p.getValorTotal(),
-                        p.getDataCriacao(),
-                        getItensResponses(p)
-                ));
+                .map(p -> getResponse(p));
     }
 }
