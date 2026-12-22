@@ -4,6 +4,7 @@ import br.com.portfolio.gestaopedidos.pedido.dto.request.AtualizarPedidoRequest;
 import br.com.portfolio.gestaopedidos.pedido.dto.request.CriarPedidoRequest;
 import br.com.portfolio.gestaopedidos.pedido.dto.response.PedidoResponse;
 import br.com.portfolio.gestaopedidos.pedido.service.PedidoService;
+import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -43,7 +44,7 @@ public class PedidoRestController {
     }
 
     @PostMapping
-    public ResponseEntity<PedidoResponse> criar(@RequestBody CriarPedidoRequest pedidoRequest){
+    public ResponseEntity<PedidoResponse> criar(@Valid @RequestBody CriarPedidoRequest pedidoRequest){
         var pedidoResp = pedidoService.criarPedidoDTO(pedidoRequest);
         var location = URI.create("/api/pedidos/" + pedidoResp.id());
         return ResponseEntity.created(location).body(pedidoResp);

@@ -1,5 +1,8 @@
 package br.com.portfolio.gestaopedidos.pedido.service;
 
+import br.com.portfolio.gestaopedidos.exception.ProdutoDuplicadoNoPedidoException;
+import br.com.portfolio.gestaopedidos.exception.ProdutoNaoEncontradoException;
+import br.com.portfolio.gestaopedidos.exception.QuantidadeInvalidaProdutosException;
 import br.com.portfolio.gestaopedidos.pedido.domain.ItemPedido;
 import br.com.portfolio.gestaopedidos.pedido.domain.Pedido;
 import br.com.portfolio.gestaopedidos.pedido.dto.request.CriarPedidoRequest;
@@ -36,7 +39,7 @@ public class PedidoService {
         Map<Long, Integer> produtos = new HashMap<>();
         pedidoRequest.itens().forEach(i -> {
                     if (produtos.putIfAbsent(i.idProduto(), i.quantidade()) != null) {
-                        throw new IllegalArgumentException(
+                        throw new ProdutoDuplicadoNoPedidoException(
                                 "Não é permitido adicionar o mesmo produto mais de uma vez ao pedido."
                         );
                     }
@@ -63,14 +66,14 @@ public class PedidoService {
         var produtosExistentes = produtoRepository.findAllById(produtos.keySet());
 
         if (produtosExistentes.size() != produtos.keySet().size()) {
-            throw new IllegalArgumentException("Um ou mais produtos não foram encontrados.");
+            throw new ProdutoNaoEncontradoException("Um ou mais produtos não foram encontrados.");
         }
 
         var pedido = new Pedido();
         for (Produto produto : produtosExistentes){
             var qtdeProdutos = produtos.get(produto.getId());
-            if(qtdeProdutos <= 0){
-                throw new IllegalArgumentException("Um ou mais produtos não possuem quantidade válida");
+            if (qtdeProdutos == null || qtdeProdutos <= 0) {
+                throw new QuantidadeInvalidaProdutosException("Um ou mais produtos não possuem quantidade válida");
             }
 
             var item = new ItemPedido();
