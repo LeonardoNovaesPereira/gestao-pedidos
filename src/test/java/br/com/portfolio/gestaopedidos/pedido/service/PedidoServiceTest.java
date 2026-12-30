@@ -2,33 +2,27 @@ package br.com.portfolio.gestaopedidos.pedido.service;
 
 import br.com.portfolio.gestaopedidos.exception.ProdutoDuplicadoNoPedidoException;
 import br.com.portfolio.gestaopedidos.exception.ProdutoNaoEncontradoException;
-import br.com.portfolio.gestaopedidos.exception.QuantidadeInvalidaProdutosException;
 import br.com.portfolio.gestaopedidos.pedido.domain.Pedido;
 import br.com.portfolio.gestaopedidos.pedido.dto.request.CriarPedidoRequest;
 import br.com.portfolio.gestaopedidos.pedido.dto.request.ItemPedidoRequest;
 import br.com.portfolio.gestaopedidos.pedido.repository.PedidoRepository;
-import br.com.portfolio.gestaopedidos.pedido.service.PedidoService;
 import br.com.portfolio.gestaopedidos.produto.domain.Produto;
 import br.com.portfolio.gestaopedidos.produto.repository.ProdutoRepository;
-import org.hibernate.mapping.Any;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
-import java.time.Clock;
-import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
+import java.time.*;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
@@ -49,26 +43,18 @@ public class PedidoServiceTest {
     private Clock clock;
 
     @BeforeEach
-    public void prepararService(){
-        clock = Clock.fixed(Instant.parse("2026-12-23T12:00:00Z"), ZoneOffset.UTC);
+    void prepararService(){
+        clock = Clock.fixed(Instant.now(), ZoneId.systemDefault());
         pedidoService = new PedidoService(clock, produtoRepository, pedidoRepository);
     }
 
     @Test
-    public void criarPedidoQuandoValido(){
+    void criarPedidoQuandoValido(){
             var idProduto1 = 1L;
             var idProduto2 = 2L;
             List<Produto> produtos = new ArrayList<>();
-            var produto1 = new Produto();
-            produto1.setId(idProduto1);
-            produto1.setNome("Notebook");
-            produto1.setPreco(new BigDecimal("2000.90"));
-            produtos.add(produto1);
-            var produto2 = new Produto();
-            produto2.setId(idProduto2);
-            produto2.setNome("Geladeira");
-            produto2.setPreco(new BigDecimal("3000.00"));
-            produtos.add(produto2);
+            produtos.add(criarProduto(idProduto1, "Notebook", new BigDecimal("2000.90")));
+            produtos.add(criarProduto(idProduto2, "Geladeira", new BigDecimal("3000.00")));
 
             List<ItemPedidoRequest> itens = new ArrayList<>();
             itens.add(new ItemPedidoRequest(idProduto1, 2));
@@ -85,18 +71,23 @@ public class PedidoServiceTest {
             verify(pedidoRepository, times(1)).save(pedidoCaptor.capture());
             var pedido = pedidoCaptor.getValue();
             Assertions.assertEquals("Paulo", pedido.getNomeCliente());
+
             Assertions.assertEquals(2, pedido.getItens().size());
             for (var item : pedido.getItens()){
                 Assertions.assertNotNull(item.getProduto());
                 Assertions.assertNotNull(item.getQuantidade());
                 Assertions.assertTrue(item.getQuantidade() > 0);
-                if(item.getProduto().getId() == 1L) {
+                if(item.getProduto().getId() == idProduto1) {
                     Assertions.assertEquals(2, item.getQuantidade());
                 }
-                if(item.getProduto().getId() == 2L) {
+                if(item.getProduto().getId() == idProduto2) {
                     Assertions.assertEquals(4, item.getQuantidade());
                 }
             }
+            var idsEncontrados = pedido.getItens().stream()
+                    .map(i -> i.getProduto().getId())
+                    .collect(Collectors.toSet());
+            Assertions.assertEquals(Set.of(idProduto1, idProduto2), idsEncontrados);
 
             Assertions.assertEquals(
                     0,
@@ -108,16 +99,12 @@ public class PedidoServiceTest {
     }
 
     @Test
-    public void erroAoCriarPedidoComProdutoInexistente(){
+    void erroAoCriarPedidoComProdutoInexistente(){
         //Arrange
         var idProduto1 = 1L;
         var idProduto2 = 3L;
         List<Produto> produtos = new ArrayList<>();
-        var produto1 = new Produto();
-        produto1.setId(idProduto1);
-        produto1.setNome("Notebook");
-        produto1.setPreco(new BigDecimal("2000.90"));
-        produtos.add(produto1);
+        produtos.add(criarProduto(idProduto1, "Notebook", new BigDecimal("2000.90")));
 
         List<ItemPedidoRequest> itens = new ArrayList<>();
         itens.add(new ItemPedidoRequest(idProduto1, 2));
@@ -128,14 +115,12 @@ public class PedidoServiceTest {
                 .thenReturn(produtos);
 
         //Act e Assert
-        Assertions.assertThrows(ProdutoNaoEncontradoException.class,
-                () -> pedidoService.criarPedidoDTO(pedidoRequest));
-
-        verify(pedidoRepository, never()).save(any(Pedido.class));
+        checarExcecaoAoCriarPedido(pedidoRequest, ProdutoNaoEncontradoException.class);
     }
 
+
     @Test
-    public void erroAoCriarPedidoComProdutoDuplicado(){
+    void erroAoCriarPedidoComProdutoDuplicado(){
         //Arrange
         var idProduto1 = 1L;
         var idProduto2 = 2L;
@@ -146,7 +131,20 @@ public class PedidoServiceTest {
         var pedidoRequest = new CriarPedidoRequest(1L, "Paulo", itens);
 
         //Act e Assert
-        Assertions.assertThrows(ProdutoDuplicadoNoPedidoException.class,
+        checarExcecaoAoCriarPedido(pedidoRequest, ProdutoDuplicadoNoPedidoException.class);
+    }
+
+    private Produto criarProduto(Long idProduto, String nome, BigDecimal preco) {
+        var produto = new Produto();
+        produto.setId(idProduto);
+        produto.setNome(nome);
+        produto.setPreco(preco);
+        return produto;
+    }
+
+    private <T extends Throwable> void checarExcecaoAoCriarPedido(CriarPedidoRequest pedidoRequest,
+                                                                  Class<T> exception) {
+        Assertions.assertThrows(exception,
                 () -> pedidoService.criarPedidoDTO(pedidoRequest));
 
         verify(pedidoRepository, never()).save(any(Pedido.class));
